@@ -2,6 +2,10 @@ const { Client, GatewayIntentBits, Collection, EmbedBuilder } = require('discord
 const fs = require('fs');
 const http = require('http');
 require('dotenv').config();
+const express = require("express");
+const app = express();
+
+app.use(express.json());
 
 const client = new Client({
   intents: [
@@ -107,3 +111,12 @@ client.on('messageCreate', async (message) => {
 http.createServer((req, res) => res.end('Mobby is online!')).listen(8080);
 
 client.login(process.env.DISCORD_TOKEN);
+
+app.get("/", (req, res) => {
+    res.send("Mobby is alive");
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log("Web server running on " + PORT);
+});
