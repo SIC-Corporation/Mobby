@@ -27,6 +27,7 @@ client.maintenance = {
   endsAt: null,
   duration: null,
   timer: null,
+  locked: false,
 };
 
 // Set by the Bootloader via POST /control (command: stopservices)
@@ -64,6 +65,8 @@ client.isMaintenanceActive = () => {
       client.maintenance.active = false;
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
+      client.maintenance.duration = null;
+      client.maintenance.locked = false;
       return false;
     }
   }
@@ -101,28 +104,32 @@ client.on('messageCreate', async (message) => {
   // Services stopped by the Bootloader — stay silent unless owner
   if (client.servicesStopped && message.author.id !== client.OWNER_ID) return;
 
-  // Auto-mod (runs regardless of prefix)
-  await handleAutoMod(message, client);
+  const prefixed = message.content.startsWith(client.PREFIX);
+  const args = prefixed ? message.content.slice(client.PREFIX.length).trim().split(/ +/) : [];
+  const commandName = prefixed ? args.shift().toLowerCase() : '';
 
-  if (!message.content.startsWith(client.PREFIX)) return;
+  // Maintenance check — only "m.mt off" is seen; all other commands are blocked
+  if (client.isMaintenanceActive()) {
+    const mt = client.maintenance;
+    const isOwner = message.author.id === client.OWNER_ID;
+    const isMtOff = prefixed && commandName === 'mt' && args[0]?.toLowerCase() === 'off';
 
-  const args = message.content.slice(client.PREFIX.length).trim().split(/ +/);
-  const commandName = args.shift().toLowerCase();
+    if (!(isOwner && isMtOff)) {
+      if (!prefixed) return;
+      const endLine = mt.timed && mt.endsAt
+        ? `\n⏱️ Maintenance ends <t:${Math.floor(mt.endsAt / 1000)}:f> (<t:${Math.floor(mt.endsAt / 1000)}:R>)`
+        : '';
+      return message.reply(`Message not Delivered - Maintenance Mode On${endLine}`);
+    }
+  } else {
+    // Auto-mod (runs only when maintenance is off)
+    await handleAutoMod(message, client);
+  }
+
+  if (!prefixed) return;
+
   const command = client.commands.get(commandName);
   if (!command) return;
-
-  // Maintenance check — only owner bypasses
-  if (client.isMaintenanceActive() && message.author.id !== client.OWNER_ID) {
-    const mt = client.maintenance;
-    const embed = client.sicEmbed('#f4a261')
-      .setTitle('🔧 Mobby is under Maintenance')
-      .setDescription(
-        mt.timed && mt.endsAt
-          ? `⏱️ Scheduled maintenance is on, please hold on for **${mt.duration}**!\nCheck the **announcements channel** for updates.`
-          : `🔧 Maintenance mode is on!\nScheduled time is in the **announcements channel** of Mobby!`
-      );
-    return message.reply({ embeds: [embed] });
-  }
 
   try {
     await command.execute(message, args, client);
@@ -164,6 +171,8 @@ if (BOOTLOADER_URL) {
           name: 'Mobby',
           status: client.servicesStopped ? 'dnd' : client.isMaintenanceActive() ? 'maintenance' : 'online',
           maintenance: client.isMaintenanceActive(),
+          maintenanceEndsAt: client.maintenance.endsAt,
+          maintenanceLocked: !!client.maintenance.locked,
           servicesStopped: !!client.servicesStopped,
           prefix: client.PREFIX,
           ping: client.ws.ping,

@@ -8,6 +8,16 @@ function parseDuration(str) {
   return { ms, label };
 }
 
+function lockedReply(client) {
+  return {
+    embeds: [
+      client
+        .sicEmbed('#e63946')
+        .setDescription('❌ Maintenance was turned on by the Bootloader/SkyCord. Use the Bootloader/SkyCord to turn it off.'),
+    ],
+  };
+}
+
 const mtCmd = {
   name: 'mt',
   async execute(message, args, client) {
@@ -19,10 +29,12 @@ const mtCmd = {
       return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Usage: `m.mt on` or `m.mt off`')] });
 
     if (toggle === 'on') {
+      if (client.maintenance.locked) return message.reply(lockedReply(client));
       client.maintenance.active = true;
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
       client.maintenance.duration = null;
+      client.maintenance.locked = false;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
       await client.syncPresence?.();
 
@@ -31,9 +43,12 @@ const mtCmd = {
         .setDescription('Mobby is now in maintenance mode. Only the owner can use commands.');
       message.reply({ embeds: [embed] });
     } else {
+      if (client.maintenance.locked) return message.reply(lockedReply(client));
       client.maintenance.active = false;
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
+      client.maintenance.duration = null;
+      client.maintenance.locked = false;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
       await client.syncPresence?.();
 
@@ -53,9 +68,12 @@ const tmCmd = {
 
     // Usage: m.tm 5m on  OR  m.tm off
     if (args[0]?.toLowerCase() === 'off') {
+      if (client.maintenance.locked) return message.reply(lockedReply(client));
       client.maintenance.active = false;
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
+      client.maintenance.duration = null;
+      client.maintenance.locked = false;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
       await client.syncPresence?.();
       const embed = client.sicEmbed('#06d6a0')
@@ -76,10 +94,13 @@ const tmCmd = {
       return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Invalid duration. Use `5s`, `5m`, or `2h`')] });
     }
 
+    if (client.maintenance.locked) return message.reply(lockedReply(client));
+
     client.maintenance.active = true;
     client.maintenance.timed = true;
     client.maintenance.endsAt = Date.now() + parsed.ms;
     client.maintenance.duration = parsed.label;
+    client.maintenance.locked = false;
 
     if (client.maintenance.timer) clearTimeout(client.maintenance.timer);
     client.maintenance.timer = setTimeout(() => {
@@ -87,15 +108,20 @@ const tmCmd = {
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
       client.maintenance.duration = null;
+      client.maintenance.locked = false;
       console.log(`⏱️ Timed maintenance ended after ${parsed.label}`);
       client.syncPresence?.();
     }, parsed.ms);
     await client.syncPresence?.();
 
+    const endUnix = Math.floor(client.maintenance.endsAt / 1000);
     const embed = client.sicEmbed('#f4a261')
       .setTitle('⏱️ Timed Maintenance ON')
       .setDescription(`Maintenance mode activated for **${parsed.label}**.\nMobby will automatically come back online after that.`)
-      .addFields({ name: 'Ends In', value: parsed.label, inline: true });
+      .addFields(
+        { name: 'Ends In', value: parsed.label, inline: true },
+        { name: 'Ends At', value: `<t:${endUnix}:f> (<t:${endUnix}:R>)`, inline: true }
+      );
     message.reply({ embeds: [embed] });
   }
 };

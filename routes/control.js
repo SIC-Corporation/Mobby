@@ -17,6 +17,7 @@ module.exports = (client) => {
     mt.timed = false;
     mt.endsAt = null;
     mt.duration = null;
+    mt.locked = enabled;
   }
 
   router.post("/", async (req, res) => {
@@ -69,6 +70,10 @@ module.exports = (client) => {
               maintenance: client.isMaintenanceActive(),
               localMaintenance: client.isMaintenanceActive(),
               globalMaintenance: false,
+              maintenanceLocked: !!client.maintenance.locked,
+              maintenanceTimed: !!client.maintenance.timed,
+              maintenanceEndsAt: client.maintenance.endsAt,
+              maintenanceDuration: client.maintenance.duration,
               servicesStopped: !!client.servicesStopped,
               prefix: client.PREFIX,
             },
