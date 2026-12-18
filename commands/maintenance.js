@@ -24,6 +24,7 @@ const mtCmd = {
       client.maintenance.endsAt = null;
       client.maintenance.duration = null;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
+      await client.syncPresence?.();
 
       const embed = client.sicEmbed('#f4a261')
         .setTitle('🔧 Maintenance Mode ON')
@@ -34,6 +35,7 @@ const mtCmd = {
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
+      await client.syncPresence?.();
 
       const embed = client.sicEmbed('#06d6a0')
         .setTitle('✅ Maintenance Mode OFF')
@@ -55,6 +57,7 @@ const tmCmd = {
       client.maintenance.timed = false;
       client.maintenance.endsAt = null;
       if (client.maintenance.timer) { clearTimeout(client.maintenance.timer); client.maintenance.timer = null; }
+      await client.syncPresence?.();
       const embed = client.sicEmbed('#06d6a0')
         .setTitle('✅ Timed Maintenance Cancelled')
         .setDescription('Maintenance has been lifted early. Mobby is back online!');
@@ -85,7 +88,9 @@ const tmCmd = {
       client.maintenance.endsAt = null;
       client.maintenance.duration = null;
       console.log(`⏱️ Timed maintenance ended after ${parsed.label}`);
+      client.syncPresence?.();
     }, parsed.ms);
+    await client.syncPresence?.();
 
     const embed = client.sicEmbed('#f4a261')
       .setTitle('⏱️ Timed Maintenance ON')

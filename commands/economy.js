@@ -123,5 +123,66 @@ const leaderboardCmd = {
   }
 };
 
+const payCmd = {
+  name: 'pay',
+  aliases: ['give'],
+  async execute(message, args, client) {
+    const target = message.mentions.users.first();
+    if (!target) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Usage: `m.pay @user <amount>`')] });
+    }
+    if (target.bot) {
+      return message.reply({ embeds: [client.sicEmbed('#e63946').setDescription('❌ You can\'t pay bots!')] });
+    }
+    if (target.id === message.author.id) {
+      return message.reply({ embeds: [client.sicEmbed('#e63946').setDescription('❌ You can\'t pay yourself!')] });
+    }
+
+    const amount = parseInt(args[1], 10);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Amount must be a positive number.')] });
+    }
+
+    const sender = getUser(message.author.id);
+    if (sender.coins < amount) {
+      return message.reply({ embeds: [client.sicEmbed('#e63946').setDescription(`❌ You only have **${sender.coins} coins**.`)] });
+    }
+
+    sender.coins -= amount;
+    setUser(message.author.id, sender);
+
+    const receiver = getUser(target.id);
+    receiver.coins += amount;
+    setUser(target.id, receiver);
+
+    const embed = client.sicEmbed('#06d6a0')
+      .setTitle('💸 Payment Sent')
+      .setDescription(`**${message.author.username}** paid **${amount} coins** to **${target.username}**!`)
+      .addFields(
+        { name: 'Your Balance', value: `${sender.coins} coins`, inline: true },
+        { name: 'Their Balance', value: `${receiver.coins} coins`, inline: true }
+      )
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
+const inventoryCmd = {
+  name: 'inventory',
+  aliases: ['inv'],
+  async execute(message, args, client) {
+    const target = message.mentions.users.first() || message.author;
+    const user = getUser(target.id);
+    const items = Array.isArray(user.inventory) ? user.inventory : [];
+
+    const embed = client.sicEmbed('#5865F2')
+      .setTitle(`🎒 ${target.username}'s Inventory`)
+      .setDescription(items.length ? items.map(i => `• ${i}`).join('\n') : 'Empty — buy something from `m.shop`!')
+      .addFields({ name: '💵 Coins', value: `${user.coins}`, inline: true })
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
 module.exports = balanceCmd;
-module.exports.extra = [dailyCmd, shopCmd, buyCmd, leaderboardCmd];
+module.exports.extra = [dailyCmd, shopCmd, buyCmd, leaderboardCmd, payCmd, inventoryCmd];

@@ -4,7 +4,11 @@ const FILE = path.join(__dirname, '../data/economy.json');
 
 function load() {
   if (!fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify({}));
-  return JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  try {
+    return JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  } catch {
+    return {};
+  }
 }
 
 function save(data) {
@@ -13,9 +17,15 @@ function save(data) {
 
 function getUser(userId) {
   const data = load();
-  if (!data[userId]) data[userId] = { coins: 0, lastDaily: null, inventory: [] };
-  save(data);
-  return data[userId];
+  if (!data[userId]) {
+    data[userId] = { coins: 0, lastDaily: null, inventory: [] };
+    save(data);
+  }
+
+  const user = data[userId];
+  if (!Array.isArray(user.inventory)) user.inventory = [];
+  if (typeof user.coins !== 'number') user.coins = 0;
+  return user;
 }
 
 function setUser(userId, userData) {

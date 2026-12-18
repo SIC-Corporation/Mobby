@@ -1,6 +1,5 @@
 const { Client, GatewayIntentBits, Collection, EmbedBuilder } = require('discord.js');
 const fs = require('fs');
-const http = require('http');
 require('dotenv').config();
 const express = require("express");
 const app = express();
@@ -18,8 +17,8 @@ const client = new Client({
 });
 
 client.commands = new Collection();
-client.PREFIX = 'm.';
-client.OWNER_ID = '1101862076839886971';
+client.PREFIX = process.env.PREFIX || 'm.';
+client.OWNER_ID = process.env.OWNER_ID || '1101862076839886971';
 
 // Maintenance state
 client.maintenance = {
@@ -30,10 +29,19 @@ client.maintenance = {
   timer: null,
 };
 
+// Set by the Bootloader via POST /control (command: stopservices)
+client.servicesStopped = false;
+
 // Load all command files
-const commandFiles = fs.readdirSync('./commands').filter(f => f.endsWith('.js'));
+const path = require('path');
+const commandsDir = path.join(__dirname, 'commands');
+const commandFiles = fs.readdirSync(commandsDir).filter(f => f.endsWith('.js'));
 for (const file of commandFiles) {
   const cmd = require(`./commands/${file}`);
+  if (!cmd || !cmd.name || typeof cmd.execute !== 'function') {
+    console.warn(`⚠️ Skipping ${file}: not a command (missing name/execute)`);
+    continue;
+  }
   client.commands.set(cmd.name, cmd);
   if (cmd.aliases) cmd.aliases.forEach(a => client.commands.set(a, cmd));
   if (cmd.extra) cmd.extra.forEach(e => {
@@ -62,9 +70,26 @@ client.isMaintenanceActive = () => {
   return true;
 };
 
+// Keep bot status in sync with maintenance / stopped services
+client.syncPresence = async () => {
+  const mt = client.isMaintenanceActive();
+  const stopped = !!client.servicesStopped;
+  const status = stopped ? 'dnd' : mt ? 'idle' : 'online';
+  const name = stopped
+    ? '⛔ Services Disabled'
+    : mt
+      ? '🚧 Maintenance Mode'
+      : 'm.help | SIC Corp';
+  const type = stopped || mt ? 0 : 3; // 0 = Playing, 3 = Watching
+  await client.user?.setPresence({ status, activities: [{ name, type }] });
+};
+
+// Bootloader control API (same contract as SkyCord)
+app.use('/control', require('./routes/control')(client));
+
 client.on('ready', () => {
   console.log(`✅ Mobby is online as ${client.user.tag}`);
-  client.user.setActivity('m.help | SIC Corp', { type: 3 });
+  client.syncPresence();
 });
 
 // Auto-mod
@@ -72,6 +97,9 @@ const { handleAutoMod } = require('./utils/automod');
 
 client.on('messageCreate', async (message) => {
   if (message.author.bot) return;
+
+  // Services stopped by the Bootloader — stay silent unless owner
+  if (client.servicesStopped && message.author.id !== client.OWNER_ID) return;
 
   // Auto-mod (runs regardless of prefix)
   await handleAutoMod(message, client);
@@ -90,7 +118,7 @@ client.on('messageCreate', async (message) => {
       .setTitle('🔧 Mobby is under Maintenance')
       .setDescription(
         mt.timed && mt.endsAt
-          ? `⏱️ Scheduled maintenance is on, please hold on for **${mt.duration}**!\nCheck <#announcements> for updates.`
+          ? `⏱️ Scheduled maintenance is on, please hold on for **${mt.duration}**!\nCheck the **announcements channel** for updates.`
           : `🔧 Maintenance mode is on!\nScheduled time is in the **announcements channel** of Mobby!`
       );
     return message.reply({ embeds: [embed] });
@@ -107,9 +135,7 @@ client.on('messageCreate', async (message) => {
   }
 });
 
-// Health check for Render
-http.createServer((req, res) => res.end('Mobby is online!')).listen(8080);
-
+// Single web server on Render's PORT (Render only routes traffic here)
 client.login(process.env.DISCORD_TOKEN);
 
 app.get("/", (req, res) => {
@@ -120,3 +146,36 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log("Web server running on " + PORT);
 });
+
+// Report status to the Mobby-Bootloader control plane (optional)
+const BOOTLOADER_URL = (process.env.BOOTLOADER_URL || '').replace(/\/+$/, '');
+if (BOOTLOADER_URL) {
+  const reportHeartbeat = async () => {
+    if (!client.isReady()) return;
+    try {
+      await fetch(`${BOOTLOADER_URL}/heartbeat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${process.env.BOOTLOADER_KEY || ''}`,
+        },
+        body: JSON.stringify({
+          id: 'mobby',
+          name: 'Mobby',
+          status: client.servicesStopped ? 'dnd' : client.isMaintenanceActive() ? 'maintenance' : 'online',
+          maintenance: client.isMaintenanceActive(),
+          servicesStopped: !!client.servicesStopped,
+          prefix: client.PREFIX,
+          ping: client.ws.ping,
+          uptime: Math.floor(process.uptime()),
+          guilds: client.guilds.cache.size,
+        }),
+      });
+    } catch (err) {
+      console.error('[heartbeat]', err.message);
+    }
+  };
+
+  client.once('ready', () => reportHeartbeat());
+  setInterval(reportHeartbeat, 30000);
+}

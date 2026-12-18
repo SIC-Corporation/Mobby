@@ -187,5 +187,114 @@ const slotsCmd = {
   }
 };
 
+const coinflipCmd = {
+  name: 'coinflip',
+  aliases: ['cf'],
+  async execute(message, args, client) {
+    const result = Math.random() < 0.5 ? '🪙 Heads!' : '🪙 Tails!';
+    const embed = client
+      .sicEmbed('#f4a261')
+      .setTitle('🪙 Coin Flip')
+      .setDescription(`**${result}**`)
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
+const rollCmd = {
+  name: 'roll',
+  aliases: ['dice'],
+  async execute(message, args, client) {
+    const input = (args[0] || '1d6').toLowerCase();
+    const match = input.match(/^(\d{1,2})?d(\d{1,4})$/);
+    if (!match) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Usage: `m.roll` or `m.roll 2d6` (1-10 dice, up to 1000 sides)')] });
+    }
+
+    const count = match[1] ? parseInt(match[1], 10) : 1;
+    const sides = parseInt(match[2], 10);
+    if (count < 1 || count > 10 || sides < 2 || sides > 1000) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Use 1-10 dice with 2-1000 sides.')] });
+    }
+
+    const rolls = Array.from({ length: count }, () => 1 + Math.floor(Math.random() * sides));
+    const total = rolls.reduce((a, b) => a + b, 0);
+
+    const embed = client.sicEmbed('#5865F2')
+      .setTitle(`🎲 Rolling ${count}d${sides}`)
+      .setDescription(rolls.map(r => `\`${r}\``).join(' + '))
+      .addFields({ name: 'Total', value: `**${total}**`, inline: true })
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
+const chooseCmd = {
+  name: 'choose',
+  aliases: ['pick'],
+  async execute(message, args, client) {
+    const raw = args.join(' ').trim();
+    if (!raw) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Usage: `m.choose pizza | burger | sushi`')] });
+    }
+
+    const options = raw.split('|').map(o => o.trim()).filter(Boolean);
+    if (options.length < 2) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Give me at least 2 options separated with `|`.')] });
+    }
+
+    const choice = options[Math.floor(Math.random() * options.length)];
+    const embed = client.sicEmbed('#06d6a0')
+      .setTitle('🤔 Mobby chooses...')
+      .setDescription(`**${choice}**`)
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
+const rateCmd = {
+  name: 'rate',
+  async execute(message, args, client) {
+    const thing = args.join(' ').trim();
+    if (!thing) {
+      return message.reply({ embeds: [client.sicEmbed('#f4a261').setDescription('❌ Usage: `m.rate <something>`')] });
+    }
+
+    const score = Math.floor(Math.random() * 11);
+    const bar = '█'.repeat(score) + '░'.repeat(10 - score);
+    const embed = client.sicEmbed('#5865F2')
+      .setTitle('📊 Mobby Rating')
+      .setDescription(`I rate **${thing.slice(0, 200)}** a **${score}/10**\n\`${bar}\``)
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
+const JOKES = [
+  'Why do programmers prefer dark mode? Because light attracts bugs! 🐛',
+  'I told my computer I needed a break... it said "No problem, I\'ll go to sleep." 😴',
+  'Why did the scarecrow win an award? He was outstanding in his field! 🌾',
+  'What do you call a fake noodle? An impasta! 🍝',
+  'Why don\'t skeletons fight each other? They don\'t have the guts! 💀',
+  'I would tell you a UDP joke, but you might not get it. 📡',
+  'Why was the math book sad? It had too many problems. 📚',
+  'What do you call a bear with no teeth? A gummy bear! 🐻',
+];
+
+const jokeCmd = {
+  name: 'joke',
+  async execute(message, args, client) {
+    const joke = JOKES[Math.floor(Math.random() * JOKES.length)];
+    const embed = client.sicEmbed('#f4a261')
+      .setTitle('😂 Random Joke')
+      .setDescription(joke)
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+};
+
 module.exports = eightBallCmd;
-module.exports.extra = [triviaCmd, memeCmd, rpsCmd, slotsCmd];
+module.exports.extra = [
+  triviaCmd, memeCmd, rpsCmd, slotsCmd,
+  coinflipCmd, rollCmd, chooseCmd, rateCmd, jokeCmd,
+];
